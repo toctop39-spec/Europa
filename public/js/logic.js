@@ -390,7 +390,7 @@ function enemyCount(eid, x, y) { let n = countryMap[eid].numericId, c = 0; x = M
 A.setAfter = function (wid, v) { let c = me(), w = activeWars.find(x => x.id === wid); if (!w || (w.a !== c.id && w.b !== c.id)) return; w.after = w.after || {}; w.after[c.id] = v === 'hold' ? 'hold' : 'continue'; if (v !== 'hold' && w.hold) delete w.hold[c.id]; hubRender(); };
 function goalsDaily() {
   activeWars.forEach(w => { if (!w.tg) return; [w.a, w.b].forEach(cid => { let l = w.tg[cid]; if (!l || !l.length) return; let en = cid === w.a ? w.b : w.a;
-    l.forEach(g => { if (!g.done && (g.n0 <= 0 || enemyCount(en, g.x, g.y) <= g.n0 * 0.3)) g.done = 1; });
+    l.forEach(g => { if (!g.done && (g.n0 <= 0 || goalLeft(en, g) <= g.n0 * 0.3)) g.done = 1; });
     if (l.every(g => g.done)) { let af = (w.after && w.after[cid]) || 'continue'; if (af === 'hold') { w.hold = w.hold || {}; w.hold[cid] = 1; } delete w.tg[cid];
       addNewsEvent(`${countryMap[cid].name} достигла целей войны против ${countryMap[en].name}${af === 'hold' ? ' и переходит к обороне' : ''}`, 'war'); if ((cid === LOCAL || en === LOCAL) && !suppressUI) toast(`🎯 ${countryMap[cid].name}: цели войны достигнуты${af === 'hold' ? ' — войска остановлены, оборона' : ' — наступление продолжается'}`, 'good'); } }); });
 }
@@ -416,12 +416,15 @@ A.ceasefire = function (wid) {
   if (ok) { endWarPeace(w); toast(`🕊 ${ec.name} согласилась на перемирие`, 'good'); } else toast(`${ec.name} отклонила предложение о перемирии`, 'warn'); hubRender();
 };
 function endWarPeace(w) { activeWars = activeWars.filter(x => x !== w); truces[w.a + w.b] = truces[w.b + w.a] = currentTurn + 40; [[w.a, w.b], [w.b, w.a]].forEach(([x, y]) => { if (diplomaticRelations[x] && diplomaticRelations[x][y]) diplomaticRelations[x][y].status = 'hostile'; }); mapDirty = true; updateWarOverlay(); }
-A.cb = function (id) { let c = me(); if (c.gov.pp < 15) return toast('Нужно 15 политвл.', 'warn'); c.gov.pp -= 15; c.gov.cb[id] = { left: Math.max(2, Math.round(6 - minSkill(c, 'for') * .5)), ready: false }; toast('Подготовка повода к войне начата', 'good'); hubRender(); };
+A.cb = function (id) { let c = me(); if (c.gov.pp < 15) return toast('Нужно 15 политвл.', 'warn'); A.bdStart('claim', id); };
+A.cbExec = function (id, reason, bd) { let c = me(); if (!countryMap[id] || c.gov.pp < 15) return; c.gov.pp -= 15; c.gov.cb[id] = { left: Math.max(2, Math.round(6 - minSkill(c, 'for') * .5)), ready: false, reason: clamp(Math.round(+reason) || 0, 0, 3), bd: cleanBd(bd) }; toast('Подготовка повода к войне начата' + (c.gov.cb[id].bd ? ' (с притязаниями на территорию)' : ''), 'good'); hubRender(); };
+A.setClaims = function (wid, bd) { let c = me(), w = activeWars.find(v => v.id === wid); if (!w || (w.a !== c.id && w.b !== c.id)) return; claimGoals(w, c.id, cleanBd(bd)); toast('🎯 Цели войны назначены: войска пойдут на закрашенные территории', 'good'); hubRender(); };
+A.claimPaint = function (wid) { let c = me(), w = activeWars.find(v => v.id === wid); if (w) A.bdStart('goal', w.a === c.id ? w.b : w.a, wid); };
 A.warDoc = function (id) {
   let c = me(), t = countryMap[id], cb = c.gov.cb[id] && c.gov.cb[id].ready;
   if ((truces[c.id + id] || 0) > currentTurn) return toast('Действует перемирие', 'warn');
   mkDoc(`Декларация о войне против ${t.name}`, cb ? 'Повод к войне подготовлен и обнародован. Международное сообщество отнесётся с пониманием.' : 'ВНИМАНИЕ: повод к войне не подготовлен. Нападение вызовет осуждение: стабильность -10, влияние -10, одобрение -8.', 'Генеральный штаб',
-    [['Подписать и объявить войну', () => { if (!cb) { c.gov.stability -= 10; c.influence = Math.max(0, c.influence - 10); c.gov.approval -= 8; } declareWar(id); mapDirty = true; hubRender(); }], ['Отложить', () => { }]], 5, 1);
+    [['Подписать и объявить войну', () => { if (!cb) { c.gov.stability -= 10; c.influence = Math.max(0, c.influence - 10); c.gov.approval -= 8; } declareWar(id); let nw = warBetween(c.id, id); if (nw && cb && c.gov.cb[id].bd) claimGoals(nw, c.id, c.gov.cb[id].bd); mapDirty = true; hubRender(); }], ['Отложить', () => { }]], 5, 1);
   A.hub('docs');
 };
 

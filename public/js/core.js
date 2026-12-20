@@ -239,19 +239,23 @@ window.processConvoys = function () {
     }
   }
 };
+const OCC = new WeakMap();   // клетки, которые когда-либо были оккупированы (только для отображения)
 window.updateWarOverlay = function () {
   if (!warOverlayCtx) return;
   warOverlayCtx.clearRect(0, 0, OFF_W, OFF_H);
+  const L = countryMap[LOCAL], ln = L && L.numericId;
   activeWars.forEach(war => {
     if (!countryMap[war.a] || !countryMap[war.b]) return;
     let aN = countryMap[war.a].numericId, bN = countryMap[war.b].numericId, { minX, minY, maxX, maxY } = war.bbox, w = maxX - minX + 1, h = maxY - minY + 1;
-    let img = warOverlayCtx.createImageData(w, h), d = img.data;
+    const mine = ln === aN || ln === bN, en = ln === aN ? bN : aN; let occ = OCC.get(war); if (!occ) OCC.set(war, occ = new Uint8Array(w * h));
+    let img = warOverlayCtx.createImageData(w, h), d = new Uint32Array(img.data.buffer);
+    const RED = 0x6E2020DC >>> 0, GREEN = 0x6E4AC84A >>> 0, BLUE = 0x6EE0822D >>> 0, FR = 0x78 << 24 | 0x1E28DC;   // ABGR
     for (let y = minY; y <= maxY; y++) for (let x = minX; x <= maxX; x++) {
-      let gi = y * OFF_W + x, id = territoryOwner[gi]; if (id !== aN && id !== bN) continue;
-      let o = id === aN ? bN : aN;
-      if (territoryOwner[gi + 1] === o || territoryOwner[gi - 1] === o || territoryOwner[gi + OFF_W] === o || territoryOwner[gi - OFF_W] === o) {
-        let p = ((y - minY) * w + (x - minX)) * 4; d[p] = 220; d[p + 1] = 40; d[p + 2] = 30; d[p + 3] = 120;
-      }
+      let gi = y * OFF_W + x, id = territoryOwner[gi], q = (y - minY) * w + (x - minX), orig = war.originalOwner ? war.originalOwner[q] : 0;
+      if (mine && orig === ln) { if (id === en) { occ[q] = 1; d[q] = RED; continue; } if (id === ln && occ[q]) { d[q] = GREEN; continue; } }
+      else if (mine && orig === en && id === ln) { d[q] = BLUE; continue; }
+      if (id !== aN && id !== bN) continue; let o = id === aN ? bN : aN;
+      if (territoryOwner[gi + 1] === o || territoryOwner[gi - 1] === o || territoryOwner[gi + OFF_W] === o || territoryOwner[gi - OFF_W] === o) d[q] = FR;
     }
     warOverlayCtx.putImageData(img, minX, minY);
   });

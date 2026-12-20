@@ -48,7 +48,8 @@ window.doSurrender = function (p) {
     if (p.repar > 0) L.economy.reparations = { to: W.id, percent: clamp(+p.repar, 0, 60) / 100 };
     if (p.army < 100 && L.army) L.army.divisions = L.army.divisions.slice(0, Math.round(L.army.divisions.length * clamp(+p.army, 0, 100) / 100));
     if (p.withdraw) { restoreWarBorders(war); addNewsEvent(`${W.name} вернула территории ${L.name} и вывела войска`, 'war'); }
-    else applyProportionalTerritoryTransfer(war);
+    else if (!p.bd) applyProportionalTerritoryTransfer(war);
+    if (p.bd) { const bd = cleanBd(p.bd); if (bd) applyBorder(W.id, L.id, bd); }
     if (p.status) { [[W.id, L.id], [L.id, W.id]].forEach(([x, y]) => { if (diplomaticRelations[x] && diplomaticRelations[x][y]) diplomaticRelations[x][y].status = 'neutral'; }); }
     if (p.nap) { [[W.id, L.id], [L.id, W.id]].forEach(([x, y]) => { if (diplomaticRelations[x] && diplomaticRelations[x][y]) diplomaticRelations[x][y].status = 'friendly'; });
       treaties.push({ id: nextId('t'), name: `Пакт о ненападении ${W.name}-${L.name}`, type: 'non_aggression', content: 'Пакт о ненападении на 10 лет', parties: [W.id, L.id], status: 'active', startDate: new Date(simDate), duration: 3650 }); }

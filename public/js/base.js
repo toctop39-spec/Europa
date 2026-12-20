@@ -869,6 +869,7 @@ canvas.addEventListener('mousedown', e => {
         return;
     }
 
+    if (e.button === 0 && currentTool === 'border' && window.bdPaintStart && bdDraft) { bdPaintStart(wPos); return; }
     if (e.button === 0) {
         // ЛКМ: если сдвинули мышь — это перетаскивание карты, если нет — обычный клик (инспекция/строительство)
         pendingClick = { sx: e.clientX, sy: e.clientY, wPos, px: lastMouseX - panX, py: lastMouseY - panY };
@@ -895,6 +896,7 @@ canvas.addEventListener('mousemove', e => {
     lastMouseX = e.clientX - rect.left; lastMouseY = e.clientY - rect.top;
     let wPos = screenToWorld(lastMouseX, lastMouseY);
 
+    if (currentTool === 'border' && bdDraft && !isDraggingPan) { bdPaintMove(wPos); return; }
     if (pendingClick && Math.hypot(e.clientX - pendingClick.sx, e.clientY - pendingClick.sy) > 5) {
         isDraggingPan = true; startPanX = pendingClick.px; startPanY = pendingClick.py; pendingClick = null;
     }
@@ -905,10 +907,11 @@ canvas.addEventListener('mousemove', e => {
 });
 
 canvas.addEventListener('mouseup', e => {
+    if (window.bdPainting) bdPaintEnd();
     if (pendingClick && e.button === 0) { const w = pendingClick.wPos; pendingClick = null; doMapClick(w); }
     isDraggingPan = false;
 });
-canvas.addEventListener('mouseleave', () => { pendingClick = null; isDraggingPan = false; });
+canvas.addEventListener('mouseleave', () => { if (window.bdPainting) bdPaintEnd(); pendingClick = null; isDraggingPan = false; });
 
 canvas.addEventListener('wheel', e => {
     e.preventDefault();
@@ -3043,6 +3046,7 @@ let currentSurrenderTarget = null;
 let currentSurrenderWar = null;
 
 function openSurrenderModal(loserId, war) {
+    window._surrBd = null;
     currentSurrenderTarget = loserId;
     currentSurrenderWar = war || null;
     let loser = countryMap[loserId];
@@ -3056,6 +3060,7 @@ function openSurrenderModal(loserId, war) {
         
         <div style="margin-bottom:12px; border:1px solid #94a3b8; padding:8px;">
             <div style="font-weight:bold; margin-bottom:6px;">ВАШИ УСЛОВИЯ:</div>
+            <div style="margin-bottom:6px;"><button class="btn small" style="width:auto" onclick="A.bdStart('surr', currentSurrenderTarget)">✏ Нарисовать границу кистью</button> <span id="surrBdNote">${window._surrBd ? '✔ граница нарисована' : ''}</span></div>
             
             <div style="margin-bottom:4px;">
                 <label>
@@ -3181,8 +3186,10 @@ function applySurrenderTerms() {
         army: val('surrenderArmyLimit').checked ? +val('surrenderArmyLimitPercent').value : 100,
         withdraw: val('surrenderWithdraw').checked,
         status: val('surrenderStatus').checked,
-        nap: val('surrenderNAP').checked
+        nap: val('surrenderNAP').checked,
+        bd: window._surrBd || null
     };
+    window._surrBd = null;
     closeSurrenderModal();
     sendCmd('doSurrender', [p]); // выполняется у всех игроков одновременно (см. peace.js)
 }
