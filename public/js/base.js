@@ -92,9 +92,10 @@ const BUILDING_TYPES = {
     farm: { name: 'Агрокомплекс', color: '#65a30d', baseCost: 0.3 }, mine: { name: 'Рудник', color: '#78716c', baseCost: 0.3 }, oilrig: { name: 'Нефтяная вышка', color: '#171717', baseCost: 0.3 },
     supply:   { name: 'Центр снабжения',      color: '#22c55e', baseCost: 0.25 },
     defense:  { name: 'Оборонительный штаб',   color: '#3b82f6', baseCost: 0.35 },
-    military: { name: 'Военный узел',          color: '#ef4444', baseCost: 0.45 }
+    military: { name: 'Военный узел',          color: '#ef4444', baseCost: 0.45 },
+    camp:     { name: 'Лагерь учений',         color: '#a16207', baseCost: 0.5 }
 };
-const BUILD_TIME_DAYS = { supply: 3, defense: 3, military: 4 };
+const BUILD_TIME_DAYS = { supply: 3, defense: 3, military: 4, camp: 4 };
 const BUILD_CLUSTER_RADIUS = 2;   // px in world grid - buildings closer than this add to density cost
 const BUILD_CLUSTER_HARD_CAP = 7;  // at/above this many nearby, building here is blocked entirely
 
@@ -464,6 +465,7 @@ function renderOffscreenMap() {
         colorByNumericId[c.numericId] = hexToRgb(hex);
     });
 
+    countries.forEach(c => { const m = c.puppetOf && countryMap[c.puppetOf]; if (m && colorByNumericId[m.numericId]) { const r = colorByNumericId[m.numericId]; colorByNumericId[c.numericId] = [Math.round(r[0] * .7 + 76), Math.round(r[1] * .7 + 76), Math.round(r[2] * .7 + 76)]; } });
     let imgData = offCtx.createImageData(OFF_W, OFF_H);
     let data = imgData.data;
     for (let i = 0, p = 0; i < OFF_W * OFF_H; i++, p += 4) {
@@ -878,6 +880,7 @@ canvas.addEventListener('mousedown', e => {
 let pendingClick = null;
 function doMapClick(wPos) {
     if (currentTool === 'border') { borderClick(wPos); return; }
+    if (currentTool === 'scout') { A.scout(wPos.x, wPos.y); setTool('inspect'); return; }
     if (currentTool === 'strike') { A.setTarget(window._strikeWar, wPos.x, wPos.y); setTool('inspect'); return; }
     if (!currentTool || currentTool === "inspect") for (const u of units) if (!u.dead && Math.abs(u.x - wPos.x) < Math.max(2.5, 8 / scale) && Math.abs(u.y - wPos.y) < Math.max(2, 6 / scale)) {
         let o = countryMap[u.owner], d = o && o.army && o.army.divisions.find(x => x.id === u.div); if (!d) continue; let di = divInfo(d);
@@ -3068,6 +3071,7 @@ function openSurrenderModal(loserId, war) {
                     Полное присоединение территории
                 </label>
             </div>
+            <div style="margin-bottom:4px;"><label><input type="checkbox" id="surrenderPuppet"> Марионеточное государство (своя армия, налог 20%, ресурсы, порядок держит сама)</label></div>
             
             <div style="margin-bottom:4px;">
                 <label>
@@ -3181,12 +3185,13 @@ function applySurrenderTerms() {
     const val = id => document.getElementById(id);
     const p = {
         target: currentSurrenderTarget,
-        annex: val('surrenderAnnex').checked,
+        annex: val('surrenderAnnex').checked && !val('surrenderPuppet').checked,
         repar: val('surrenderReparations').checked ? +val('surrenderReparationsPercent').value : 0,
         army: val('surrenderArmyLimit').checked ? +val('surrenderArmyLimitPercent').value : 100,
         withdraw: val('surrenderWithdraw').checked,
         status: val('surrenderStatus').checked,
         nap: val('surrenderNAP').checked,
+        puppet: val('surrenderPuppet').checked,
         bd: window._surrBd || null
     };
     window._surrBd = null;
