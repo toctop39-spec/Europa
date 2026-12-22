@@ -76,7 +76,7 @@ function warSupportDaily() {   // страны-друзья защищающег
       addNewsEvent(`${B.name} поддерживает ${def.name} в войне против ${att.name}`, 'diplomacy'); if (w.b === LOCAL && !suppressUI) toast(`🤝 ${B.name} поддержала вас деньгами`, 'good'); }); });
 }
 function tradeDaily() {
-  goalsDaily(); warSupportDaily();
+  goalsDaily(); warSupportDaily(); puppetDaily();
   routes.forEach(r => {
     if (r.status !== 'active') return; const E = countryMap[r.from], I = countryMap[r.to];
     if (!E || !I || E._defeated || I._defeated) { releaseShips(r); r.status = 'cancelled'; return; }
