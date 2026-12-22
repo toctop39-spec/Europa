@@ -75,7 +75,7 @@ function callAllies(att, def) {
   });
 }
 window.declareWar = function (id) {
-  const a = playerCountryId, t = countryMap[id], A_ = countryMap[a]; if (!a || !t || !A_ || id === a || atWarWith(a, id)) return;
+  const a = playerCountryId, t = countryMap[id], A_ = countryMap[a]; if (!a || !t || !A_ || id === a || atWarWith(a, id) || A_.puppetOf === id || t.puppetOf === a) return;
   [[a, id], [id, a]].forEach(([x, y]) => { if (diplomaticRelations[x] && diplomaticRelations[x][y]) diplomaticRelations[x][y].status = 'at_war'; });
   breakPacts(a, id); let n0 = activeWars.length; startWar(a, id); mapDirty = true; if (activeWars.length === n0) return;
   addNewsEvent(`${A_.name} объявляет войну ${t.name}!`, 'war');
