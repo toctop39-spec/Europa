@@ -53,6 +53,7 @@ window.doSurrender = function (p) {
     if (p.status) { [[W.id, L.id], [L.id, W.id]].forEach(([x, y]) => { if (diplomaticRelations[x] && diplomaticRelations[x][y]) diplomaticRelations[x][y].status = 'neutral'; }); }
     if (p.nap) { [[W.id, L.id], [L.id, W.id]].forEach(([x, y]) => { if (diplomaticRelations[x] && diplomaticRelations[x][y]) diplomaticRelations[x][y].status = 'friendly'; });
       treaties.push({ id: nextId('t'), name: `Пакт о ненападении ${W.name}-${L.name}`, type: 'non_aggression', content: 'Пакт о ненападении на 10 лет', parties: [W.id, L.id], status: 'active', startDate: new Date(simDate), duration: 3650 }); }
+    if (p.puppet && !isHuman(L.id)) { L.puppetOf = W.id; addNewsEvent(`${L.name} стала марионеточным государством ${W.name}`, 'war'); }
     addNewsEvent(`${W.name} и ${L.name} подписали мирный договор`, 'war');
     if (isHuman(L.id) && cellsOf(L.numericId) < 60) { L._defeated = true; if (L.id === LOCAL && window.showDefeat) showDefeat(`${W.name} разгромила ${L.name}. Ваше государство потеряло почти всю территорию.`); }
   }
