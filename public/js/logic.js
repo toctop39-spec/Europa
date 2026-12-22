@@ -60,6 +60,7 @@ const BT = {
   airfield: { n: 'Аэродром', cost: 7, steel: 50, d: [3, 4, 9], eff: 'Боевая мощь +1.5%' }, university: { n: 'Университет', cost: 10, steel: 50, d: [4, 5, 14], eff: 'Науч. скорость +, слот исследования' },
   hospital: { n: 'Больница', cost: 5, steel: 30, d: [2, 3, 7], eff: 'Одобрение +1, прирост людей' }, railway: { n: 'Железная дорога', cost: 7, steel: 90, d: [3, 5, 12], eff: 'Стройки быстрее +4%' },
   supply: { n: 'Центр снабжения (карта)', cost: 4, steel: 30, d: [2, 3, 6], map: 1, eff: 'Подкрепление x1.4 рядом' }, defense: { n: 'Оборонительный штаб (карта)', cost: 5, steel: 40, d: [2, 3, 7], map: 1, eff: 'Оборона x2 рядом' },
+  camp: { n: 'Лагерь учений (карта)', cost: 6, steel: 50, d: [2, 3, 6], map: 1, eff: 'Обучение/формирование ×10 быстрее, до 3 дивизий на лагерь' },
   military: { n: 'Военный узел (карта)', cost: 7, steel: 60, d: [3, 4, 8], map: 1, eff: 'Точка выхода войск на фронт' }
 };
 const CONTR = { gov: ['Госстройтрест', 1, 1], priv: ['Частная компания', 1.15, 0.8], for: ['Иностранный подрядчик', 1.3, 0.65] };
@@ -249,7 +250,8 @@ window.updateCountryEconomics = function () {
   countries.forEach(c => {
     if (!c.economy) return; econDay(c);
     buildings.filter(b => b.ownerId === c.id && b.status === 'building').forEach(b => { b.daysLeft--; if (b.daysLeft <= 0) b.status = 'active'; });
-    if (c.army) c.army.divisions.forEach(d => { if (d.status === 'training') { d.daysLeft--; if (d.daysLeft <= 0) { d.status = 'active'; d.returning = 0; if (d.trTo !== undefined) { d.tr = d.trTo; delete d.trTo; } if (c.id === LOCAL) { toast(`🎖 «${d.name}» завершила формирование`, 'good'); addNewsEvent(`Дивизия "${d.name}" готова к бою`, 'war'); } } } });
+    let _slots = buildings.filter(b => b.ownerId === c.id && b.type === 'camp' && b.status === 'active').length * 3;
+    if (c.army) c.army.divisions.forEach(d => { if (d.status === 'training') { if (_slots > 0) { _slots--; d._camp = 1; d.daysLeft -= 10; } else { d._camp = 0; d.daysLeft--; } if (d.daysLeft <= 0) { d.status = 'active'; d.returning = 0; if (d.trTo !== undefined) { d.tr = d.trTo; delete d.trTo; } if (c.id === LOCAL) { toast(`🎖 «${d.name}» завершила формирование`, 'good'); addNewsEvent(`Дивизия "${d.name}" готова к бою`, 'war'); } } } });
   });
   processWars(); processConvoys(); humans.forEach(h => runAs(h, invDay));
 };
@@ -523,4 +525,31 @@ function dailyExt() {
   humans.forEach(h => runAs(h, () => { projectsDay(); researchDay(); eventsDay(); seaDaily(); buildingsLostCheck(); autoSendDivs(); let c = me(); if (c.gov.approval < 5) c.gov.approval = 5; }));
   botAI(); botCredits(); if (currentTurn % 3 === 0) botGrowth();
   if (docs.length > 300) docs = docs.filter(d => d.status === 'pending' || currentTurn - d.deadline < 40);
+}
+
+// ---------- разведка территорий ----------
+const SC_R = 20;
+function scoutSeen(c, x, y) { if (territoryOwner[y * OFF_W + x] === c.numericId) return true; const s = c.scout; if (!s) return false; for (let k = 0; k < s.length; k++) if (Math.abs(s[k][0] - x) <= SC_R && Math.abs(s[k][1] - y) <= SC_R) return true; return false; }
+A.scoutMode = function () { setTool('scout'); A.hubClose(); toast('Кликните по карте: разведка квадрата 41×41 (3M). Он должен граничить с вашей страной.', 'info'); };
+A.scout = function (x, y) {
+  let c = me(); x = clamp(Math.round(+x), 0, OFF_W - 1); y = clamp(Math.round(+y), 0, OFF_H - 1); c.scout = c.scout || []; const cost = 3 * costMult(c);
+  if (c.scout.length >= 40) return toast('Достигнут предел разведанных районов', 'warn');
+  if (c.scout.some(s => Math.abs(s[0] - x) < 12 && Math.abs(s[1] - y) < 12)) return toast('Этот район уже разведан', 'warn');
+  const T = territoryOwner, n = c.numericId; let touch = false, foreign = false;
+  for (let yy = Math.max(0, y - SC_R - 1); yy <= Math.min(OFF_H - 1, y + SC_R + 1) && !(touch && foreign); yy++) for (let xx = Math.max(0, x - SC_R - 1); xx <= Math.min(OFF_W - 1, x + SC_R + 1); xx++) { const o = T[yy * OFF_W + xx]; if (o === n) touch = true; else if (o) foreign = true; }
+  if (!touch) return toast('Район должен граничить с вашей территорией', 'warn'); if (!foreign) return toast('Здесь нечего разведывать', 'warn');
+  if (c.economy.budget < cost) return toast('Не хватает денег на разведку', 'warn');
+  c.economy.budget -= cost; c.scout.push([x, y]);
+  const inb = (px, py) => Math.abs(px - x) <= SC_R && Math.abs(py - y) <= SC_R, res = {};
+  deposits.forEach(d => { if (inb(d.x, d.y) && T[d.y * OFF_W + d.x] !== n) res[DEP[d.k][1]] = (res[DEP[d.k][1]] || 0) + 1; });
+  const bl = buildings.filter(b => inb(b.x, b.y) && b.ownerId !== c.id).length;
+  if (c.id === LOCAL && !suppressUI) { toast(`🔭 Разведка: ${Object.keys(res).map(k => k + ' ×' + res[k]).join(', ') || 'месторождений нет'}; построек чужих стран: ${bl}`, 'good'); mapDirty = true; draw(); }
+};
+// ---------- марионетки ----------
+function puppetDaily() {
+  countries.forEach(p => { if (!p.puppetOf) return; const m = countryMap[p.puppetOf]; if (!m || !p.economy || cellsOf(p.numericId) < 1) { if (!m) delete p.puppetOf; return; }
+    const tax = Math.max(0, p.economy.income || 0) * 0.2; p.economy.budget -= tax; m.economy.budget += tax;
+    ['food', 'steel', 'oil'].forEach(k => { const x = Math.min(25, Math.max(0, p.economy.res[k]) * 0.03); p.economy.res[k] -= x; m.economy.res[k] += x; });
+    m.influence = (m.influence || 0) + 0.04; p.gov.stability = Math.max(p.gov.stability, 45);
+    if (currentTurn % 20 === 0) [[m.id, p.id], [p.id, m.id]].forEach(([x, y]) => { const r = diplomaticRelations[x] && diplomaticRelations[x][y]; if (r && r.status !== 'allied') r.status = 'friendly'; }); });
 }
